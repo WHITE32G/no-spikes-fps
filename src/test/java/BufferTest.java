@@ -31,6 +31,7 @@ public final class BufferTest {
         System.out.println("Buffer and pause correlation checks passed");
         if (args.length == 0) return;
         if (args[0].equals("stages")) {
+            Stages.frame(0, 0, 0, 0);
             for (int i = 0; i < 3600; i++) {
                 if (i % 6 == 0) Stages.tick(2_000_000);
                 Stages.tasks(500_000);
