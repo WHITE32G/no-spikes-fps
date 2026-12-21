@@ -1,13 +1,14 @@
 package local.swapclock;
 
-
-
-/** Render-thread only. All timestamps and intervals are in nanoseconds. */
+/** Called only by the render thread, immediately before the buffer swap. */
 public final class Pacer {
+    private static final long MILLIS = 1_000_000L;
+    private static final long MIN_GUARD = 1_350_000L;
+    private static final long MAX_GUARD = 3 * MILLIS;
+    private static long guard = MIN_GUARD;
     private static long lastSwap;
     private static int pendingLimit;
     private static boolean swapped;
-
 
     private Pacer() {}
 
@@ -20,28 +21,48 @@ public final class Pacer {
 
     public static void beforeSwap() {
         int fps = pendingLimit;
-        // Unlimited skips limitDisplayFPS, so expire each request after one use.
+        // Unlimited skips limitDisplayFPS. Each request expires after one frame.
         pendingLimit = 0;
         swapped = true;
-        if (fps > 0) {
-            long deadline = lastSwap + 1_000_000_000L / fps;
-            while (!Thread.currentThread().isInterrupted()) {
-                long remaining = deadline - System.nanoTime();
-                if (remaining <= 0) break;
-                if (remaining >= 2_350_000L) {
-                    try {
-                        Thread.sleep((remaining - 1_350_000L) / 1_000_000L);
-                    } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                        break;
-                    }
-                } else {
-                    Thread.onSpinWait();
-                }
-            }
+        if (fps == 0) {
+            lastSwap = System.nanoTime();
+            return;
         }
-        // Start over after a late frame. Never produce a burst of catch-up frames.
+
+        long period = 1_000_000_000L / fps;
+        long start = System.nanoTime();
+        long elapsed = start - lastSwap;
+        long remaining = period - elapsed;
+        if (remaining > 0) {
+            waitFor(lastSwap + period, remaining);
+        }
+
+        // Rebase on the actual dispatch time. Never chase a missed deadline.
+        long previous = lastSwap;
         lastSwap = System.nanoTime();
+        FrameStats.record(fps, period, elapsed, lastSwap - previous);
+    }
+
+    private static void waitFor(long deadline, long remaining) {
+        // Sleep once, reserving a bounded margin for scheduler jitter.
+        long millis = (remaining - guard) / MILLIS;
+        if (millis > 0) {
+            long sleepStart = System.nanoTime();
+            try {
+                Thread.sleep(millis);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            long oversleep = System.nanoTime() - sleepStart - millis * MILLIS;
+            // Respond immediately to slow wake-ups, then decay by 5 us per sleep.
+            long requested = Math.min(MAX_GUARD, oversleep + 400_000L);
+            guard = Math.max(MIN_GUARD, Math.max(requested, guard - 5_000L));
+        }
+
+        while (deadline - System.nanoTime() > 0) {
+            Thread.onSpinWait();
+        }
     }
 }
 

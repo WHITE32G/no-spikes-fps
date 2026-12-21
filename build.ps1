@@ -11,6 +11,6 @@ $classes = Join-Path 'build' ([guid]::NewGuid().ToString())
 New-Item -Path $classes -ItemType Directory | Out-Null
 $source = Get-ChildItem src/main/java -Filter *.java -Recurse
 javac -proc:none --release 21 -cp $cp -d $classes $source.FullName
-jar cf build/SwapClock-0.1.0-NeoForge-1.21.1.jar -C $classes . -C src/main/resources .
+jar cf build/No-Spikes-FPS-0.2.0-beta.1-NeoForge-1.21.1.jar -C $classes . -C src/main/resources .
 javac -proc:none --release 21 -cp $classes -d $classes src/test/java/Bench.java
 java -cp $classes Bench
