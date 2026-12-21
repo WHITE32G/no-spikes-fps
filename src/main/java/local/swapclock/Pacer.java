@@ -19,12 +19,22 @@ public final class Pacer {
         return true;
     }
 
+    static int currentLimit() {
+        return pendingLimit;
+    }
+
+    static long frameAge() {
+        return System.nanoTime() - lastSwap;
+    }
+
     public static void beforeSwap() {
         int fps = pendingLimit;
         // Unlimited skips limitDisplayFPS. Each request expires after one frame.
         pendingLimit = 0;
         swapped = true;
         if (fps == 0) {
+            ChunkBudget.finish(0, 0);
+            FrameStats.reset(0);
             lastSwap = System.nanoTime();
             return;
         }
@@ -32,6 +42,7 @@ public final class Pacer {
         long period = 1_000_000_000L / fps;
         long start = System.nanoTime();
         long elapsed = start - lastSwap;
+        ChunkBudget.finish(fps, elapsed);
         long remaining = period - elapsed;
         if (remaining > 0) {
             waitFor(lastSwap + period, remaining);
