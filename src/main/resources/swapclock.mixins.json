@@ -3,5 +3,5 @@
   "minVersion": "0.8",
   "package": "local.swapclock.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["SwapMixin", "RunTickMixin", "SodiumBudgetMixin"]
+  "client": ["SwapMixin", "RunTickMixin", "LevelTimingMixin", "SodiumBudgetMixin"]
 }

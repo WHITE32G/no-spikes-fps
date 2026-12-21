@@ -6,7 +6,8 @@ import org.lwjgl.opengl.GL11;
 /** One outstanding default back buffer. No context migration or texture copies. */
 public final class PresentQueue {
     private static final boolean ENABLED = !Boolean.getBoolean("swapclock.disableBuffer");
-    private static boolean armed;
+    private static final boolean LEGACY = Boolean.getBoolean("swapclock.legacyGuards");
+    private static boolean armed, queuedTasks, queuedTick;
     private static long window;
     private static long taskGuard = 1_400_000, tickGuard = 2_800_000;
     private static long taskStart, tickStart;
@@ -20,8 +21,10 @@ public final class PresentQueue {
     }
 
     public static void submit(long handle) {
-        taskGuard = Math.max(1_400_000, taskGuard - 10_000);
-        tickGuard = Math.max(2_800_000, tickGuard - 10_000);
+        if (LEGACY) {
+            taskGuard = Math.max(1_400_000, taskGuard - 10_000);
+            tickGuard = Math.max(2_800_000, tickGuard - 10_000);
+        }
         boolean allow = armed;
         armed = false;
         // A nested display update can replace an outstanding image.
@@ -45,30 +48,40 @@ public final class PresentQueue {
         Pacer.endSwap();
     }
 
+    // Observe work even when it did not fit. A costly outlier must not prevent
+    // the scheduler from learning that subsequent ticks are cheap again.
+    static long predict(long previous, long cost, long floor) {
+        return Math.clamp(Math.max(previous - 125_000, cost + 500_000), floor, 7_000_000L);
+    }
+
     public static void beforeTasks() {
-        if (window == 0) return;
-        if (!Pacer.room(taskGuard)) drain();
-        else taskStart = System.nanoTime();
+        if (window != 0 && !Pacer.room(taskGuard)) drain();
+        queuedTasks = window != 0;
+        taskStart = System.nanoTime();
     }
 
     public static void afterTasks() {
-        if (taskStart != 0) {
-            taskGuard = guard(taskGuard, System.nanoTime() - taskStart);
-            taskStart = 0;
-        }
+        if (taskStart == 0) return;
+        long cost = System.nanoTime() - taskStart;
+        taskStart = 0;
+        Stages.tasks(cost);
+        if (LEGACY && queuedTasks) taskGuard = guard(taskGuard, cost);
+        if (!LEGACY && Pacer.currentLimit() == 120) taskGuard = predict(taskGuard, cost, 950_000);
     }
 
     public static void beforeTick() {
-        if (window == 0) return;
-        if (!Pacer.room(tickGuard)) drain();
-        else tickStart = System.nanoTime();
+        if (window != 0 && !Pacer.room(tickGuard)) drain();
+        queuedTick = window != 0;
+        tickStart = System.nanoTime();
     }
 
     public static void afterTick() {
-        if (tickStart != 0) {
-            tickGuard = guard(tickGuard, System.nanoTime() - tickStart);
-            tickStart = 0;
-        }
+        if (tickStart == 0) return;
+        long cost = System.nanoTime() - tickStart;
+        tickStart = 0;
+        Stages.tick(cost);
+        if (LEGACY && queuedTick) tickGuard = guard(tickGuard, cost);
+        if (!LEGACY && Pacer.currentLimit() == 120) tickGuard = predict(tickGuard, cost, 1_600_000);
     }
 
     public static void drain() {

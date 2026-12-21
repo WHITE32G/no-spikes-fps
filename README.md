@@ -1,10 +1,14 @@
-# No Spikes FPS 0.2.0-beta.4
+# No Spikes FPS 0.2.0-beta.5
 
-Client-side frame pacing for Minecraft 1.21.1 on NeoForge and Java 21. No Spikes FPS (SwapClock) works with the in-game FPS cap. Beta 4 adds an experimental one-frame queue at 120 FPS, adaptive terrain scheduling for Sodium and local GC diagnostics. It leaves shader settings unchanged. Long frames can still stutter.
+Local test build for NeoForge 1.21.1 and Java 21. Replace the previous SwapClock JAR with No-Spikes-FPS-0.2.0-beta.5-NeoForge-1.21.1.jar. Use one copy, 120 FPS and the same shader and route for comparisons. The published Beta 4 remains available on GitHub.
 
-**[Download Beta 4](https://github.com/WHITE32G/no-spikes-fps/releases/download/v0.2.0-beta.4/No-Spikes-FPS-0.2.0-beta.4-NeoForge-1.21.1.jar)** · [Stable release](https://github.com/WHITE32G/no-spikes-fps/releases/latest)
+## Beta 5 scheduling and diagnostics
 
-Minecraft lists No Spikes FPS as **SwapClock**. Remove the old JAR before installing Beta 4. Keep only one copy in the mods folder. Set Max Framerate to 120 FPS and turn off external FPS limiters such as RTSS for comparison.
+The queue measures tasks and client ticks even when they run after a swap. It estimates the next cost with a 0.5 ms margin and lowers that estimate gradually. Use -Dswapclock.legacyGuards=true to compare the previous scheduling rules with the same instrumentation. Timing changes may help some workloads and hurt others.
+
+At 120 FPS each complete group of 3600 frames produces a Stages line. Compare late and normal means in microseconds, and inspect the single worst pre-wait frame separately. Tasks, tick, world, otherRender, swap and rest are CPU-side durations between consecutive swap requests. They can include blocking and work on the next tick. nestedUpload is already included in those durations. OtherRender includes the HUD and menus. Rest includes work outside the measured stages. Keep startup and menu transitions separate from world traversal.
+
+gpuSpanUs uses deferred OpenGL timestamps around GameRenderer.render. Driver queue gaps may contribute. This span is neither GPU utilization nor scanout time. Pending samples at window boundaries are omitted. To turn these queries off restart with -Dswapclock.disableGpuProbe=true. To disable the queue use -Dswapclock.disableBuffer=true.
 
 The sleep margin grows after delayed wake-ups and decays toward 1.35 ms. Longer margins can use more CPU. At a constant cap, look for [SwapClock] Summary in the launcher console after 3,600 capped frames at 120 FPS. lateBefore counts arrivals more than 0.5 ms late. lateWaiting counts waits that finished more than 0.5 ms late. Maxima are in microseconds. These are CPU-side timings before buffer swaps, not GPU display timestamps.
 
@@ -36,7 +40,7 @@ SwapClock waits immediately before GLFW swaps buffers. It reads the in-game FPS 
 
 ## Install
 
-1. Copy No-Spikes-FPS-0.2.0-beta.4-NeoForge-1.21.1.jar into the client mods folder.
+1. Copy No-Spikes-FPS-0.2.0-beta.5-NeoForge-1.21.1.jar into the client mods folder.
 2. Disable other frame limiter mods and external caps for the test.
 3. Set Max Framerate in Minecraft. At 120 FPS the target interval is 8.33 ms. Unlimited bypasses pacing after one frame.
 

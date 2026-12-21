@@ -38,6 +38,7 @@ final class FrameStats {
 
     static void record(int fps, long period, long elapsed, long interval, int buffers, int overruns) {
         if (target != fps) reset(fps);
+        Stages.frame(fps, elapsed, swap, upload);
         buffered += buffers;
         bufferOverruns += overruns;
         long entryDelay = Math.max(0, elapsed - period);

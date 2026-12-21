@@ -1,6 +1,7 @@
 package local.swapclock.mixin;
 
 import local.swapclock.PresentQueue;
+import local.swapclock.Stages;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -29,6 +30,14 @@ abstract class RunTickMixin {
 
     @Inject(method = "runTick(Z)V", at = @At(value = "INVOKE", target = TICK, shift = At.Shift.AFTER), require = 1)
     private void swapclock$tickDone(boolean normal, CallbackInfo ci) { PresentQueue.afterTick(); }
+
+    private static final String RENDER = "Lnet/minecraft/client/renderer/GameRenderer;render(Lnet/minecraft/client/DeltaTracker;Z)V";
+
+    @Inject(method = "runTick(Z)V", at = @At(value = "INVOKE", target = RENDER), require = 0)
+    private void swapclock$render(boolean normal, CallbackInfo ci) { Stages.beginRender(); }
+
+    @Inject(method = "runTick(Z)V", at = @At(value = "INVOKE", target = RENDER, shift = At.Shift.AFTER), require = 0)
+    private void swapclock$renderDone(boolean normal, CallbackInfo ci) { Stages.endRender(); }
 
     // Second setErrorSection is the start of rendering, even when ticks are skipped.
     @Inject(method = "runTick(Z)V", at = @At(value = "INVOKE", ordinal = 1,

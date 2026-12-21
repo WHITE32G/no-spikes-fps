@@ -5,6 +5,8 @@ public final class BufferTest {
         assert PresentQueue.guard(1_500_000, 10_000_000) == 7_000_000;
         assert PresentQueue.guard(1_500_000, 1_500_000) == 2_000_000;
         assert !Pacer.defer(0);
+        assert PresentQueue.predict(2_800_000, 1_600_000, 1_600_000) == 2_675_000;
+        assert PresentQueue.predict(1_600_000, 4_000_000, 1_600_000) == 4_500_000;
         Pacer.beforeSwap();
         assert Pacer.captureLimit(120);
         assert !Pacer.defer(9_000_000);
@@ -28,6 +30,15 @@ public final class BufferTest {
         assert result.lateWithRenderStall() == 1 && result.onTimeWithEither() == 1;
         System.out.println("Buffer and pause correlation checks passed");
         if (args.length == 0) return;
+        if (args[0].equals("stages")) {
+            for (int i = 0; i < 3600; i++) {
+                if (i % 6 == 0) Stages.tick(2_000_000);
+                Stages.tasks(500_000);
+                Stages.frame(120, i % 6 == 0 ? 9_000_000 : 7_000_000, 100_000, 200_000);
+            }
+            Thread.sleep(1000);
+            return;
+        }
         GcProbe.start();
         Thread.sleep(3000);
         long time = System.nanoTime();

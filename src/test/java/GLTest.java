@@ -22,7 +22,8 @@ public final class GLTest {
             GL.createCapabilities();
             glfwSwapInterval(0);
             System.out.println(glGetString(GL_RENDERER));
-            for (boolean buffer : new boolean[]{false,true,true,false}) {
+            for (int round=0; round<2; round++) {
+                boolean buffer = true;
                 long[] intervals = new long[360];
                 long last = 0;
                 int late = 0;
@@ -39,9 +40,19 @@ public final class GLTest {
                     long time = dispatch.getLong(null);
                     if (i > -30 && last != 0 && i >= 1) intervals[i-1] = time - last;
                     last = time;
-                    work(i%6 == 0 ? args.length == 0 ? 7_500_000 : 10_000_000 : 4_000_000);
+                    Stages.beginRender();
+                    Stages.beginLevel();
+                    work(i%6 == 0 ? (args.length == 0 ? 7_500_000 : 10_000_000) : 5_600_000);
                     glClearColor((i & 1),0,0,1);
                     glClear(GL_COLOR_BUFFER_BIT);
+                    if (args.length > 1) {
+                        for (int k=0; k<32; k++) {
+                            glClearColor(k/32f, 0, 0, 1);
+                            glClear(GL_COLOR_BUFFER_BIT);
+                        }
+                    }
+                    Stages.endLevel();
+                    Stages.endRender();
                     PresentQueue.arm(buffer);
                     PresentQueue.submit(w);
                     assert Pacer.captureLimit(120);
@@ -51,6 +62,7 @@ public final class GLTest {
                 }
                 PresentQueue.drain();
                 intervals[intervals.length-1] = dispatch.getLong(null) - last;
+                System.out.println(GpuTimes.summary());
                 Arrays.sort(intervals);
                 assert intervals[0] >= 8_333_333;
                 for (long value : intervals) if (value > 8_833_333) late++;

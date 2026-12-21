@@ -91,6 +91,7 @@ public final class Pacer {
         if (fps == 0) {
             ChunkBudget.finish(0, 0);
             FrameStats.reset(0);
+            Stages.frame(0, 0, 0, 0);
             GcProbe.frame(0, 0, 0);
             buffers = overruns = 0;
             lastSwap = System.nanoTime();
