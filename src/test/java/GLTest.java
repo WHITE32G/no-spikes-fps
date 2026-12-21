@@ -1,0 +1,65 @@
+package local.swapclock;
+
+import static org.lwjgl.glfw.GLFW.*;
+import static org.lwjgl.opengl.GL11.*;
+import org.lwjgl.opengl.GL;
+import java.util.Arrays;
+
+public final class GLTest {
+    static void work(long ns) {
+        long end = System.nanoTime() + ns;
+        while (System.nanoTime() < end) Thread.onSpinWait();
+    }
+    public static void main(String[] args) throws Exception {
+        var dispatch = Pacer.class.getDeclaredField("lastSwap");
+        dispatch.setAccessible(true);
+        if (!glfwInit()) throw new AssertionError("GLFW");
+        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+        long w = glfwCreateWindow(320, 180, "SwapClock test", 0, 0);
+        if (w == 0) throw new AssertionError("window");
+        try {
+            glfwMakeContextCurrent(w);
+            GL.createCapabilities();
+            glfwSwapInterval(0);
+            System.out.println(glGetString(GL_RENDERER));
+            for (boolean buffer : new boolean[]{false,true,true,false}) {
+                long[] intervals = new long[360];
+                long last = 0;
+                int late = 0;
+                for (int i=-30; i<intervals.length; i++) {
+                    PresentQueue.beforeTasks();
+                    work(250_000);
+                    PresentQueue.afterTasks();
+                    if (i%6 == 0) {
+                        PresentQueue.beforeTick();
+                        work(1_600_000);
+                        PresentQueue.afterTick();
+                    }
+                    PresentQueue.drain();
+                    long time = dispatch.getLong(null);
+                    if (i > -30 && last != 0 && i >= 1) intervals[i-1] = time - last;
+                    last = time;
+                    work(i%6 == 0 ? args.length == 0 ? 7_500_000 : 10_000_000 : 4_000_000);
+                    glClearColor((i & 1),0,0,1);
+                    glClear(GL_COLOR_BUFFER_BIT);
+                    PresentQueue.arm(buffer);
+                    PresentQueue.submit(w);
+                    assert Pacer.captureLimit(120);
+                    assert glGetError() == GL_NO_ERROR;
+
+                    glfwPollEvents();
+                }
+                PresentQueue.drain();
+                intervals[intervals.length-1] = dispatch.getLong(null) - last;
+                Arrays.sort(intervals);
+                assert intervals[0] >= 8_333_333;
+                for (long value : intervals) if (value > 8_833_333) late++;
+                System.out.printf("Buffer=%b frames=%d late=%d p99=%.3f ms%n",
+                        buffer, intervals.length, late, intervals[356]/1e6);
+            }
+        } finally {
+            glfwDestroyWindow(w);
+            glfwTerminate();
+        }
+    }
+}

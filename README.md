@@ -1,8 +1,28 @@
-# No Spikes FPS 0.2.0-beta.2
+# No Spikes FPS 0.2.0-beta.4
 
-Local test build for NeoForge 1.21.1 and Java 21. Replace the old SwapClock JAR with No-Spikes-FPS-0.2.0-beta.2-NeoForge-1.21.1.jar. Use one copy and set the in-game cap to 120 FPS with external caps disabled.
+Client-side frame pacing for Minecraft 1.21.1 on NeoForge and Java 21. No Spikes FPS (SwapClock) works with the in-game FPS cap. Beta 4 adds an experimental one-frame queue at 120 FPS, adaptive terrain scheduling for Sodium and local GC diagnostics. It leaves shader settings unchanged. Long frames can still stutter.
+
+**[Download Beta 4](https://github.com/WHITE32G/no-spikes-fps/releases/download/v0.2.0-beta.4/No-Spikes-FPS-0.2.0-beta.4-NeoForge-1.21.1.jar)** · [Stable release](https://github.com/WHITE32G/no-spikes-fps/releases/latest)
+
+Minecraft lists No Spikes FPS as **SwapClock**. Remove the old JAR before installing Beta 4. Keep only one copy in the mods folder. Set Max Framerate to 120 FPS and turn off external FPS limiters such as RTSS for comparison.
 
 The sleep margin grows after delayed wake-ups and decays toward 1.35 ms. Longer margins can use more CPU. At a constant cap, look for [SwapClock] Summary in the launcher console after 3,600 capped frames at 120 FPS. lateBefore counts arrivals more than 0.5 ms late. lateWaiting counts waits that finished more than 0.5 ms late. Maxima are in microseconds. These are CPU-side timings before buffer swaps, not GPU display timestamps.
+
+## Beta 4 at 120 FPS
+
+The optional one-frame queue retains the finished image in the OpenGL back buffer. When the previous swap leaves enough slack, the client starts processing the next iteration before presenting that image. Deadline checks precede scheduled tasks and client ticks. Presentation stays on the render thread and occurs before rendering the next image. Long tasks can still block the swap. Input sampling may move earlier, increasing perceived latency. No shader changes or extra framebuffer copies are involved.
+
+Use -Dswapclock.disableBuffer=true to compare against immediate pacing in the same build. Keep the shader, cap, monitor settings and route fixed. Summary reports buffered frames and bufferOverruns (queued frames arriving over 0.5 ms late). At other caps the queue is bypassed.
+
+The JFR listener watches GCPhasePause and render-thread ZAllocationStall events. GcWindow compares batches of 3600 consecutive 120 FPS intervals against recorded events after a four-second reporting delay. late counts intervals over 8.833 ms. lateWithEither counts late intervals overlapping one or both kinds of event, onTimeWithEither counts the same among timely frames. maxOverlapUs is the largest individual event overlap. Timings are approximate. A coincident pause may be much smaller than a hitch. Concurrent GC CPU contention and driver display timing are outside this measurement. The listener adds recording overhead and uses bounded temporary JFR storage. Disable with -Dswapclock.disableProbe=true. No GC flags are changed.
+
+BufferTest with the smoke argument exercises JFR in a separate test JVM. GLTest uses a hidden GLFW window and synthetic CPU work, first with a tick every sixth frame coinciding with 7.5 ms render work, or 10 ms with the overloaded argument. Use LWJGL 3.3.3 core, GLFW and OpenGL with matching natives on the test classpath. Neither test measures Minecraft or actual display scanout.
+
+## Early OpenGL submission
+
+At caps of 90 FPS and above, if more than 0.5 ms remains, the mod calls glFlush before waiting so buffered rendering commands can start sooner. There is no glFinish, generated frame or forced swap interval. This may cost extra driver time. Compare the same route with -Dswapclock.disableEarlyFlush=true after restarting.
+
+earlyFlushes counts early submissions and maxFlushUs measures CPU time around the call. lateHalfToTwoMs counts arrivals over 0.5 ms and up to 2 ms late. maxSwapUs measures CPU time inside GLFW swap. swapAtWorstUs and uploadAtWorstUs describe the longest interval, including the preceding swap. worstEpochMs is the approximate end of that interval in Unix milliseconds for comparing with timestamped JVM logs. None of these metrics measure scanout or prove a GC pause.
 
 ## Sodium 0.8.13 on Minecraft 1.21.1
 
@@ -16,7 +36,7 @@ SwapClock waits immediately before GLFW swaps buffers. It reads the in-game FPS 
 
 ## Install
 
-1. Copy No-Spikes-FPS-0.2.0-beta.2-NeoForge-1.21.1.jar into the client mods folder.
+1. Copy No-Spikes-FPS-0.2.0-beta.4-NeoForge-1.21.1.jar into the client mods folder.
 2. Disable other frame limiter mods and external caps for the test.
 3. Set Max Framerate in Minecraft. At 120 FPS the target interval is 8.33 ms. Unlimited bypasses pacing after one frame.
 
