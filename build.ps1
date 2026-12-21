@@ -1,0 +1,16 @@
+param([string]$Libraries = "$env:APPDATA\PrismLauncher\libraries")
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$dependencies = @(
+    'net\fabricmc\sponge-mixin\0.15.2+mixin.0.8.7\sponge-mixin-0.15.2+mixin.0.8.7.jar'
+    'net\neoforged\fancymodloader\loader\4.0.45\loader-4.0.45.jar'
+    'net\neoforged\mergetool\2.0.7\mergetool-2.0.7-api.jar'
+)
+$cp = ($dependencies | ForEach-Object { (Resolve-Path (Join-Path $Libraries $_)).Path }) -join ';'
+$classes = Join-Path 'build' ([guid]::NewGuid().ToString())
+New-Item -Path $classes -ItemType Directory | Out-Null
+$source = Get-ChildItem src/main/java -Filter *.java -Recurse
+javac -proc:none --release 21 -cp $cp -d $classes $source.FullName
+jar cf build/SwapClock-0.1.0-NeoForge-1.21.1.jar -C $classes . -C src/main/resources .
+javac -proc:none --release 21 -cp $classes -d $classes src/test/java/Bench.java
+java -cp $classes Bench
