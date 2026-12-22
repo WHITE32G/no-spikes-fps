@@ -25,7 +25,7 @@ public final class BudgetTest {
         Pacer.beforeSwap();
         assert ChunkBudget.limit(normal) == normal;
         assert Pacer.captureLimit(60);
-        assert ChunkBudget.limit(normal) == normal;
+        assert ChunkBudget.limit(normal) <= Timing.period(60)/10;
         System.out.println("Budget checks passed");
     }
 }

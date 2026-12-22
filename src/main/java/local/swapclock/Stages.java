@@ -5,7 +5,7 @@ import java.util.concurrent.CompletableFuture;
 /** Render-thread durations between two swap requests. Upload is a nested measurement. */
 public final class Stages {
     private static long tasks, tick, render, level, renderStart, levelStart;
-    private static int count;
+    private static int count, target;
     private static Batch batch = new Batch();
 
     private Stages() {}
@@ -13,9 +13,11 @@ public final class Stages {
     static void tasks(long ns) { tasks += ns; }
     static void tick(long ns) { tick += ns; }
     public static void beginRender() {
-        if (Pacer.currentLimit() == 120) {
-            GpuTimes.begin();
-            GpuFences.poll();
+        int fps = Pacer.currentLimit();
+        select(fps);
+        if (fps > 0) {
+            GpuTimes.begin(fps);
+            GpuFences.poll(fps);
         }
         renderStart = System.nanoTime();
     }
@@ -30,9 +32,19 @@ public final class Stages {
         levelStart = 0;
     }
 
+    private static void select(int fps) {
+        if (target == fps) return;
+        target = fps;
+        count = 0;
+        batch = new Batch();
+        GpuTimes.reset();
+        GpuFences.reset();
+    }
+
     static void frame(int fps, long elapsed, long swap, long upload) {
-        if (fps == 120) {
-            boolean late = elapsed > 8_833_333L;
+        select(fps);
+        if (fps > 0) {
+            boolean late = elapsed > Timing.late(fps);
             GpuTimes.mark(late);
             Group group = late ? batch.late : batch.normal;
             long rest = Math.max(0, elapsed - tasks - tick - render - swap);
@@ -42,17 +54,14 @@ public final class Stages {
                 batch.worst.clear();
                 batch.worst.add(tasks, tick, level, Math.max(0, render - level), swap, rest, upload);
             }
-            if (++count == 3600) {
+            if (++count == Timing.window(fps)) {
+                batch.fps = fps;
                 batch.gpu = GpuTimes.summary();
                 batch.pressure = GpuPressure.snapshot();
                 CompletableFuture.runAsync(batch);
                 batch = new Batch();
                 count = 0;
             }
-        } else if (count != 0) {
-            count = 0;
-            batch = new Batch();
-            GpuTimes.reset();
         }
         tasks = tick = render = level = renderStart = levelStart = 0;
     }
@@ -80,11 +89,12 @@ public final class Stages {
 
     private static final class Batch implements Runnable {
         final Group late = new Group(), normal = new Group(), worst = new Group();
+        int fps;
         long max;
         String gpu;
         GpuPressure.Stats pressure;
         public void run() {
-            System.out.println("[SwapClock] Stages meanUs normal" + normal + " late" + late
+            System.out.println("[SwapClock] Stages fps=" + fps + " meanUs normal" + normal + " late" + late
                     + " worst" + worst + " maxBeforeWaitUs=" + max/1000 + " " + gpu + " " + pressure);
         }
     }

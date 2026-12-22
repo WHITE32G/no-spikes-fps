@@ -13,7 +13,7 @@ final class GpuFences {
 
     private GpuFences() {}
 
-    static void poll() {
+    static void poll(int fps) {
         if (!GpuPressure.ENABLED) return;
         GLCapabilities caps = GL.getCapabilities();
         if (owner != caps) {
@@ -29,7 +29,7 @@ final class GpuFences {
             if (state == GL_WAIT_FAILED) { disable(); break; }
             remove();
         }
-        GpuPressure.update(size);
+        GpuPressure.update(size, fps);
     }
 
     static void insert() {

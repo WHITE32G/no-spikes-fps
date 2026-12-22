@@ -9,14 +9,13 @@ import jdk.jfr.consumer.RecordingStream;
 
 /** Match measured presentation intervals against JFR events on a background thread. */
 final class GcProbe {
-    private static final int N = 3600;
+    private static int target;
     private static final ArrayDeque<Span> spans = new ArrayDeque<>();
     private static volatile boolean ready;
     private static volatile long renderer;
-    private static long[] boundaries = new long[N+1];
+    private static long[] boundaries = new long[0];
     private static int n;
     private static long base, epoch;
-    private static final long LATE = 1_000_000_000L / 120 + 500_000;
 
     record Span(long start, long end, boolean stall) {}
 
@@ -57,7 +56,13 @@ final class GcProbe {
     }
 
     static void frame(int fps, long previous, long current) {
-        if (fps != 120 || !ready) { n = 0; return; }
+        if (fps <= 0 || !ready) { n = 0; target = 0; return; }
+        if (target != fps) {
+            n = 0;
+            target = fps;
+        }
+        int length = Timing.window(fps) + 1;
+        if (boundaries.length < length) boundaries = new long[length];
         if (n == 0) {
             renderer = Thread.currentThread().threadId();
             Instant now = Instant.now();
@@ -66,24 +71,24 @@ final class GcProbe {
             boundaries[0] = epoch + (previous - base);
         }
         boundaries[++n] = epoch + (current - base);
-        if (n == N) {
-            long[] batch = boundaries;
-            boundaries = new long[N+1];
+        if (n + 1 == length) {
+            long[] batch = java.util.Arrays.copyOf(boundaries, length);
             n = 0;
             CompletableFuture.delayedExecutor(4, TimeUnit.SECONDS).execute(() -> {
                 Span[] events;
                 synchronized (spans) { events = spans.toArray(Span[]::new); }
-                System.out.println("[SwapClock] " + compare(batch, events));
-                RenderSamples.report(batch);
+                System.out.println("[SwapClock] " + compare(batch, events, fps));
+                RenderSamples.report(batch, fps);
             });
         }
     }
 
-    record GcWindow(long endEpochMs, int frames, int late, int lateWithPause,
+    record GcWindow(int fps, long endEpochMs, int frames, int late, int lateWithPause,
                     int lateWithRenderStall, int lateWithEither, int onTimeWithEither,
                     long maxOverlapUs) {}
 
-    static GcWindow compare(long[] b, Span[] events) {
+    static GcWindow compare(long[] b, Span[] events, int fps) {
+        long threshold = Timing.late(fps);
         int late = 0, pauses = 0, stalls = 0, either = 0, normal = 0;
         long longest = 0;
         for (int i=1; i<b.length; i++) {
@@ -95,14 +100,14 @@ final class GcProbe {
                 if (s.stall) stall = true;
                 else pause = true;
             }
-            if (b[i]-b[i-1] > LATE) {
+            if (b[i]-b[i-1] > threshold) {
                 late++;
                 if (pause) pauses++;
                 if (stall) stalls++;
                 if (pause || stall) either++;
             } else if (pause || stall) normal++;
         }
-        return new GcWindow(b[b.length-1]/1_000_000, b.length-1, late, pauses, stalls,
+        return new GcWindow(fps, b[b.length-1]/1_000_000, b.length-1, late, pauses, stalls,
                 either, normal, longest/1000);
     }
 }

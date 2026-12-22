@@ -13,7 +13,7 @@ final class GpuTimes {
     private static long sumNormal, sumLate;
     private static boolean disabled = Boolean.getBoolean("swapclock.disableGpuProbe");
 
-    static void begin() {
+    static void begin(int fps) {
         if (disabled || writing >= 0 || pending >= 0) return;
         if (!GL.getCapabilities().OpenGL33) { disabled = true; return; }
         if (size >= 4 && glGetQueryObjecti(end[head], GL_QUERY_RESULT_AVAILABLE) != 0
@@ -24,7 +24,7 @@ final class GpuTimes {
                 GpuPressure.span(ns);
                 if (delayed[head]) { late++; sumLate += ns; }
                 else { normal++; sumNormal += ns; }
-                if (ns > 8_333_333L) over++;
+                if (ns > Timing.period(fps)) over++;
             }
             head = (head + 1) % SIZE;
             size--;

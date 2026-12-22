@@ -13,7 +13,6 @@ import jdk.jfr.consumer.*;
 final class RenderSamples {
     private static final boolean ENABLED = !Boolean.getBoolean("swapclock.disableSamples");
     private static final ArrayDeque<Sample> samples = new ArrayDeque<>();
-    private static final long LATE = 1_000_000_000L / 120 + 500_000;
     record Sample(long time, String method, String mod) {}
 
     static void register(RecordingStream stream) {
@@ -53,11 +52,11 @@ final class RenderSamples {
         }
     }
 
-    static void report(long[] times) {
+    static void report(long[] times, int fps) {
         if (!ENABLED) return;
         Sample[] copy;
         synchronized (samples) { copy = samples.toArray(Sample[]::new); }
-        System.out.println("[SwapClock] " + compare(times, copy));
+        System.out.println("[SwapClock] " + compare(times, copy, fps));
     }
 
     private static String top(Map<String,Integer> hits) {
@@ -65,17 +64,18 @@ final class RenderSamples {
                 .limit(4).map(e -> e.getKey() + "=" + e.getValue()).collect(Collectors.joining(","));
     }
 
-    record Hotspots(long endEpochMs, int lateSamples, int normalSamples, String lateMethods,
+    record Hotspots(int fps, long endEpochMs, int lateSamples, int normalSamples, String lateMethods,
                     String lateExternal, String normalExternal) {}
 
-    static Hotspots compare(long[] times, Sample[] data) {
+    static Hotspots compare(long[] times, Sample[] data, int fps) {
+        long threshold = Timing.late(fps);
         Map<String,Integer> methods = new HashMap<>(), external = new HashMap<>(), baseline = new HashMap<>();
         int late = 0, normal = 0;
         for (Sample s : data) {
             int pos = Arrays.binarySearch(times, s.time);
             int end = pos < 0 ? -pos - 1 : pos + 1;
             if (end <= 0 || end >= times.length) continue;
-            if (times[end] - times[end-1] > LATE) {
+            if (times[end] - times[end-1] > threshold) {
                 late++;
                 methods.merge(s.method, 1, Integer::sum);
                 if (s.mod != null) external.merge(s.mod, 1, Integer::sum);
@@ -84,7 +84,7 @@ final class RenderSamples {
                 if (s.mod != null) baseline.merge(s.mod, 1, Integer::sum);
             }
         }
-        return new Hotspots(times[times.length-1]/1_000_000, late, normal,
+        return new Hotspots(fps, times[times.length-1]/1_000_000, late, normal,
                 top(methods), top(external), top(baseline));
     }
 }

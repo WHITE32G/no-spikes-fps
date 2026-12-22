@@ -3,7 +3,7 @@ package local.swapclock;
 public class PresentationTest {
     public static void main(String[] args) {
         assert !Pacer.hasSlack(0, 0);
-        assert !Pacer.hasSlack(60, 1_000_000);
+        assert Pacer.hasSlack(60, 1_000_000);
         assert Pacer.hasSlack(120, 7_800_000);
         assert !Pacer.hasSlack(120, 7_900_000);
         assert !Pacer.hasSlack(120, 9_000_000);

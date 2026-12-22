@@ -4,7 +4,7 @@ import java.util.concurrent.CompletableFuture;
 
 /** Aggregate on the render thread. Emit only one summary per 30 seconds of frames. */
 final class FrameStats {
-    private static final long TOLERANCE = 500_000L;
+    private static final long TOLERANCE = Timing.TOLERANCE;
     private static int target;
     private static int count, buffered, bufferOverruns;
     private static int lateOnEntry;
@@ -54,7 +54,7 @@ final class FrameStats {
             uploadAtWorst = upload;
             worstEpochMs = System.currentTimeMillis();
         }
-        if (++count >= 30L * fps) {
+        if (++count >= Timing.window(fps)) {
             Summary sample = new Summary(fps, count, lateOnEntry, lateDuringWait,
                     worstEntry / 1000, worstWait / 1000, worstInterval / 1000,
                     budgetCuts, maxUpload / 1000, smallLate, earlyFlushes, maxFlush / 1000,

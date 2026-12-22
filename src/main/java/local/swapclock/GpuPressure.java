@@ -11,15 +11,16 @@ final class GpuPressure {
 
     static void span(long ns) { span = ns; }
 
-    static void update(int depth) {
+    static void update(int depth, int fps) {
+        long period = Timing.period(fps);
         pending = depth;
         peak = Math.max(peak, depth);
         if (depth > 0) busyFrames++;
         // One outstanding submission is normal on a pipelined GPU. Require
         // repeated long spans or an actual backlog before shedding work.
         if (depth >= 2) pressure = 12;
-        else if (span >= 8_000_000) pressure = Math.min(12, pressure + 3);
-        else if (span < 7_300_000) pressure = Math.max(0, pressure - 1);
+        else if (span >= period * 96 / 100) pressure = Math.min(12, pressure + 3);
+        else if (span < period * 876 / 1000) pressure = Math.max(0, pressure - 1);
         span = 0;
     }
 
@@ -30,8 +31,8 @@ final class GpuPressure {
     }
 
     static long budget(long target, int fps) {
-        if (!ENABLED || !BUDGET || fps != 120 || pressure < 5) return target;
-        long cap = pressure >= 10 ? 350_000 : 650_000;
+        if (!ENABLED || !BUDGET || fps <= 0 || pressure < 5) return target;
+        long cap = pressure >= 10 ? Timing.floor(fps) : Timing.reserve(fps);
         if (target > cap) cuts++;
         return Math.min(target, cap);
     }

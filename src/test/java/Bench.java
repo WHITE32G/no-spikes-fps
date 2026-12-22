@@ -14,13 +14,13 @@ public class Bench {
         for (int i = 0; i < 50; i++) Pacer.beforeSwap();
         if (System.nanoTime() - start > 100_000_000L) throw new AssertionError("Uncapped");
 
-        for (int fps : new int[]{60, 100, 120, 144}) {
+        for (int fps : new int[]{30, 60, 75, 100, 120, 144, 165, 240}) {
             long[] times = new long[fps == 120 ? 480 : 120];
             Pacer.beforeSwap();
             long previous = System.nanoTime();
             for (int i = 0; i < times.length; i++) {
                 if (!Pacer.captureLimit(fps)) throw new AssertionError("Missing swap");
-                long work = 1_000_000L + (i * 100_003L) % 5_000_000L;
+                long work = (1_000_000_000L / fps) * (15 + (i * 17) % 60) / 100;
                 while (System.nanoTime() - previous < work) Thread.onSpinWait();
                 Pacer.beforeSwap();
                 long now = System.nanoTime();

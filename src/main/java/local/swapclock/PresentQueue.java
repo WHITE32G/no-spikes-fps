@@ -9,7 +9,8 @@ public final class PresentQueue {
     private static final boolean LEGACY = Boolean.getBoolean("swapclock.legacyGuards");
     private static boolean armed, queuedTasks, queuedTick;
     private static long window;
-    private static long taskGuard = 1_400_000, tickGuard = 2_800_000;
+    private static int target;
+    private static long taskGuard, tickGuard;
     private static long taskStart, tickStart;
 
     private PresentQueue() {}
@@ -21,9 +22,17 @@ public final class PresentQueue {
     }
 
     public static void submit(long handle) {
-        if (LEGACY) {
-            taskGuard = Math.max(1_400_000, taskGuard - 10_000);
-            tickGuard = Math.max(2_800_000, tickGuard - 10_000);
+        int fps = Pacer.currentLimit();
+        if (target != fps) {
+            target = fps;
+            if (fps > 0) {
+                taskGuard = Timing.scale(fps, 1_400_000);
+                tickGuard = Timing.scale(fps, 2_800_000);
+            }
+        }
+        if (LEGACY && fps > 0) {
+            taskGuard = Math.max(Timing.scale(fps, 1_400_000), taskGuard - 10_000);
+            tickGuard = Math.max(Timing.scale(fps, 2_800_000), tickGuard - 10_000);
         }
         boolean allow = armed;
         armed = false;
@@ -32,7 +41,7 @@ public final class PresentQueue {
             window = 0;
             Pacer.cancelDeferred();
         }
-        if (Pacer.currentLimit() == 120) {
+        if (fps > 0) {
             GpuFences.insert();
             if (allow && GpuPressure.holdCpu()) allow = false;
         } else GpuFences.reset();
@@ -54,8 +63,9 @@ public final class PresentQueue {
 
     // Observe work even when it did not fit. A costly outlier must not prevent
     // the scheduler from learning that subsequent ticks are cheap again.
-    static long predict(long previous, long cost, long floor) {
-        return Math.clamp(Math.max(previous - 125_000, cost + 500_000), floor, 7_000_000L);
+    static long predict(long previous, long cost, long floor, int fps) {
+        return Math.clamp(Math.max(previous - Timing.scale(fps, 125_000), cost + Timing.slack(fps)),
+                Timing.scale(fps, floor), Timing.scale(fps, 7_000_000));
     }
 
     public static void beforeTasks() {
@@ -70,7 +80,7 @@ public final class PresentQueue {
         taskStart = 0;
         Stages.tasks(cost);
         if (LEGACY && queuedTasks) taskGuard = guard(taskGuard, cost);
-        if (!LEGACY && Pacer.currentLimit() == 120) taskGuard = predict(taskGuard, cost, 950_000);
+        if (!LEGACY && target > 0) taskGuard = predict(taskGuard, cost, 950_000, target);
     }
 
     public static void beforeTick() {
@@ -85,7 +95,7 @@ public final class PresentQueue {
         tickStart = 0;
         Stages.tick(cost);
         if (LEGACY && queuedTick) tickGuard = guard(tickGuard, cost);
-        if (!LEGACY && Pacer.currentLimit() == 120) tickGuard = predict(tickGuard, cost, 1_600_000);
+        if (!LEGACY && target > 0) tickGuard = predict(tickGuard, cost, 1_600_000, target);
     }
 
     public static void drain() {

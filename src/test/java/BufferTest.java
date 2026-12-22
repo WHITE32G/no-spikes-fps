@@ -5,8 +5,8 @@ public final class BufferTest {
         assert PresentQueue.guard(1_500_000, 10_000_000) == 7_000_000;
         assert PresentQueue.guard(1_500_000, 1_500_000) == 2_000_000;
         assert !Pacer.defer(0);
-        assert PresentQueue.predict(2_800_000, 1_600_000, 1_600_000) == 2_675_000;
-        assert PresentQueue.predict(1_600_000, 4_000_000, 1_600_000) == 4_500_000;
+        assert PresentQueue.predict(2_800_000, 1_600_000, 1_600_000, 120) == 2_675_000;
+        assert PresentQueue.predict(1_600_000, 4_000_000, 1_600_000, 120) == 4_500_000;
         Pacer.beforeSwap();
         assert Pacer.captureLimit(120);
         assert !Pacer.defer(9_000_000);
@@ -16,7 +16,8 @@ public final class BufferTest {
         Pacer.presentDeferred();
         assert Pacer.currentLimit() == 60;
         assert !Pacer.captureLimit(120);
-        assert !Pacer.defer(0);
+        assert Pacer.defer(0);
+        Pacer.presentDeferred();
         Pacer.beforeSwap();
         assert Pacer.captureLimit(120);
         assert Pacer.defer(0);
@@ -25,7 +26,7 @@ public final class BufferTest {
         var result = GcProbe.compare(new long[]{0, 8_000_000, 18_000_000, 30_000_000},
             new GcProbe.Span[]{new GcProbe.Span(7_000_000, 8_000_000, false),
                 new GcProbe.Span(10_000_000,11_000_000,true),
-                new GcProbe.Span(9_000_000,11_000_000,false)});
+                new GcProbe.Span(9_000_000,11_000_000,false)}, 120);
         assert result.late() == 2 && result.lateWithEither() == 1 && result.lateWithPause() == 1;
         assert result.lateWithRenderStall() == 1 && result.onTimeWithEither() == 1;
         System.out.println("Buffer and pause correlation checks passed");

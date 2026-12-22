@@ -3,9 +3,9 @@ package local.swapclock;
 /** Called only by the render thread, immediately before the buffer swap. */
 public final class Pacer {
     private static final long MILLIS = 1_000_000L;
-    private static final long MIN_GUARD = 1_350_000L;
-    private static final long MAX_GUARD = 3 * MILLIS;
-    private static long guard = MIN_GUARD;
+    private static int waitLimit;
+    private static long minGuard, maxGuard;
+    private static long guard;
     private static long lastSwap;
     private static int pendingLimit;
     private static boolean swapped;
@@ -14,11 +14,11 @@ public final class Pacer {
     private static long swapStart, previousSwap, flushStart;
 
     static boolean hasSlack(int fps, long age) {
-        return fps >= 90 && age >= 0 && age + 500_000 < 1_000_000_000L / fps;
+        return fps > 0 && age >= 0 && age < Timing.period(fps) - Timing.slack(fps);
     }
 
     public static boolean prepareFlush() {
-        if (!EARLY || pendingLimit < 90) return false;
+        if (!EARLY || pendingLimit <= 0) return false;
         long now = System.nanoTime();
         if (!hasSlack(pendingLimit, now - lastSwap)) return false;
         flushStart = now;
@@ -38,11 +38,13 @@ public final class Pacer {
     }
 
     static boolean room(long guardNs) {
-        return frameAge() + guardNs < 1_000_000_000L / 120;
+        // The cap may change while this image is still pending.
+        int fps = queued != 0 ? queued : pendingLimit;
+        return fps > 0 && frameAge() + guardNs < Timing.period(fps);
     }
 
     static boolean defer(long guardNs) {
-        if (queued != 0 || pendingLimit != 120 || !room(guardNs)) return false;
+        if (queued != 0 || pendingLimit <= 0 || !room(guardNs)) return false;
         queued = pendingLimit;
         pendingLimit = 0;
         swapped = true;
@@ -60,7 +62,7 @@ public final class Pacer {
         pendingLimit = queued;
         queued = 0;
         buffers++;
-        if (!room(-500_000)) overruns++;
+        if (!room(-Timing.TOLERANCE)) overruns++;
         beforeSwap();
         pendingLimit = next;
         swapped = canCapture;
@@ -89,6 +91,7 @@ public final class Pacer {
         pendingLimit = 0;
         swapped = true;
         if (fps == 0) {
+            waitLimit = 0;
             ChunkBudget.finish(0, 0);
             FrameStats.reset(0);
             Stages.frame(0, 0, 0, 0);
@@ -98,14 +101,20 @@ public final class Pacer {
             return;
         }
 
-        long period = 1_000_000_000L / fps;
+        if (waitLimit != fps) {
+            waitLimit = fps;
+            minGuard = Timing.minSpin(fps);
+            maxGuard = Timing.maxSpin(fps);
+            guard = minGuard;
+        }
+        long period = Timing.period(fps);
         long start = System.nanoTime();
         long elapsed = start - lastSwap;
         FrameStats.presentation(fps, previousSwap, flushDuration);
         flushDuration = 0;
         flushStart = 0;
         ChunkBudget.finish(fps, elapsed);
-        long remaining = period - elapsed;
+        long remaining = lastSwap + period - System.nanoTime();
         if (remaining > 0) {
             waitFor(lastSwap + period, remaining);
         }
@@ -118,25 +127,58 @@ public final class Pacer {
         buffers = overruns = 0;
     }
 
-    private static void waitFor(long deadline, long remaining) {
-        // Sleep once, reserving a bounded margin for scheduler jitter.
-        long millis = (remaining - guard) / MILLIS;
-        if (millis > 0) {
-            long sleepStart = System.nanoTime();
-            try {
-                Thread.sleep(millis);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return;
-            }
-            long oversleep = System.nanoTime() - sleepStart - millis * MILLIS;
-            // Respond immediately to slow wake-ups, then decay by 5 us per sleep.
-            long requested = Math.min(MAX_GUARD, oversleep + 400_000L);
-            guard = Math.max(MIN_GUARD, Math.max(requested, guard - 5_000L));
-        }
+    private static WindowsTimer timer = openTimer();
 
-        while (deadline - System.nanoTime() > 0) {
-            Thread.onSpinWait();
+    static void initialize() { /* Initialize before the first capped frame. */ }
+
+    private static WindowsTimer openTimer() {
+        if (!System.getProperty("os.name", "").startsWith("Windows")
+                || Boolean.getBoolean("swapclock.disableHighResTimer")) return null;
+        try {
+            WindowsTimer t = new WindowsTimer();
+            Runtime.getRuntime().addShutdownHook(new Thread(t::close, "SwapClock timer cleanup"));
+            System.out.println("[SwapClock] Windows high-resolution timer enabled");
+            return t;
+        } catch (RuntimeException | LinkageError unavailable) {
+            System.out.println("[SwapClock] Using Java timer " + unavailable);
+            return null;
         }
+    }
+
+    private static void waitFor(long deadline, long remaining) {
+        if (Thread.currentThread().isInterrupted()) return;
+        long sleepNs = remaining - guard;
+        if (sleepNs >= 250_000 && timer != null) {
+            long started = System.nanoTime();
+            try {
+                if (timer.sleep(sleepNs)) {
+                    adaptWait(System.nanoTime() - started - sleepNs);
+                } else {
+                    timer.close();
+                    timer = null;
+                }
+            } catch (LinkageError | RuntimeException failure) {
+                timer = null;
+            }
+        }
+        if (timer == null) {
+            long millis = (deadline - System.nanoTime() - guard) / MILLIS;
+            if (millis > 0) {
+                long started = System.nanoTime();
+                try {
+                    Thread.sleep(millis);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                adaptWait(System.nanoTime() - started - millis * MILLIS);
+            }
+        }
+        while (deadline - System.nanoTime() > 0) Thread.onSpinWait();
+    }
+
+    private static void adaptWait(long oversleep) {
+        long requested = Math.min(maxGuard, oversleep + 400_000L);
+        guard = Math.max(minGuard, Math.max(requested, guard - Timing.scale(waitLimit, 5_000)));
     }
 }
