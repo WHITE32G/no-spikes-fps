@@ -14,7 +14,7 @@ public class Bench {
         for (int i = 0; i < 50; i++) Pacer.beforeSwap();
         if (System.nanoTime() - start > 100_000_000L) throw new AssertionError("Uncapped");
 
-        for (int fps : new int[]{100, 120, 144}) {
+        for (int fps : new int[]{60, 100, 120, 144}) {
             long[] times = new long[fps == 120 ? 480 : 120];
             Pacer.beforeSwap();
             long previous = System.nanoTime();
@@ -42,4 +42,3 @@ public class Bench {
         if (System.nanoTime() - late < 8_000_000L) throw new AssertionError("Catch-up burst");
     }
 }
-

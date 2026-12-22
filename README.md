@@ -1,6 +1,16 @@
 # No Spikes FPS 0.2.0-beta.6
 
-Local test build for NeoForge 1.21.1 and Java 21. Replace the previous SwapClock JAR with No-Spikes-FPS-0.2.0-beta.6-NeoForge-1.21.1.jar. Use one copy, 120 FPS and the same shader and route for comparisons. The published Beta 4 remains available on GitHub.
+Minecraft FPS limiter for NeoForge 1.21.1 and Java 21. No Spikes FPS uses the in-game Max Framerate setting to smooth frame pacing at **60 FPS, 120 FPS** and other caps without RTSS. Long frames can still stutter.
+
+**[Download Beta 6 for NeoForge 1.21.1](https://github.com/WHITE32G/no-spikes-fps/releases/download/v0.2.0-beta.6/No-Spikes-FPS-0.2.0-beta.6-NeoForge-1.21.1.jar)** · [All releases](https://github.com/WHITE32G/no-spikes-fps/releases)
+
+Minecraft lists the mod as **SwapClock**. Remove any older version and install one JAR on the client. Set Max Framerate to your preferred cap and disable other FPS limiters.
+
+| In-game cap | Target interval | Features |
+| --- | --- | --- |
+| 60 FPS | 16.67 ms | Core frame pacing and timing summaries |
+| 90 FPS and above | Varies | Also enables early OpenGL submission and adaptive scheduling with compatible Sodium versions |
+| 120 FPS | 8.33 ms | Also enables the one-frame queue, GPU feedback and detailed frame diagnostics |
 
 ## Beta 6 at 120 FPS
 
@@ -52,7 +62,7 @@ SwapClock waits immediately before GLFW swaps buffers. It reads the in-game FPS 
 
 1. Copy No-Spikes-FPS-0.2.0-beta.6-NeoForge-1.21.1.jar into the client mods folder.
 2. Disable other frame limiter mods and external caps for the test.
-3. Set Max Framerate in Minecraft. At 120 FPS the target interval is 8.33 ms. Unlimited bypasses pacing after one frame.
+3. Set Max Framerate in Minecraft. Choose 60 FPS for a 16.67 ms target or 120 FPS for 8.33 ms. Unlimited bypasses pacing after one frame.
 
 ## Build
 
