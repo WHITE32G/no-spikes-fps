@@ -32,6 +32,10 @@ public final class PresentQueue {
             window = 0;
             Pacer.cancelDeferred();
         }
+        if (Pacer.currentLimit() == 120) {
+            GpuFences.insert();
+            if (allow && GpuPressure.holdCpu()) allow = false;
+        } else GpuFences.reset();
         if (Pacer.prepareFlush()) GL11.glFlush();
         Pacer.finishFlush();
         if (allow && handle != 0 && Pacer.defer(taskGuard)) {

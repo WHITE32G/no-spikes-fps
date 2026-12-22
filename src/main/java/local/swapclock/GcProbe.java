@@ -20,6 +20,8 @@ final class GcProbe {
 
     record Span(long start, long end, boolean stall) {}
 
+    static long renderId() { return renderer; }
+
     static void start() {
         if (Boolean.getBoolean("swapclock.disableProbe")) return;
         Thread.ofPlatform().daemon().name("SwapClock GC listener").start(() -> {
@@ -33,6 +35,7 @@ final class GcProbe {
                     if (e.getThread() != null && e.getThread().getJavaThreadId() == renderer)
                         add(e.getStartTime(), e.getEndTime(), true);
                 });
+                RenderSamples.register(stream);
                 stream.onFlush(() -> {
                     if (!ready) System.out.println("[SwapClock] JFR listener active");
                     ready = true;
@@ -71,6 +74,7 @@ final class GcProbe {
                 Span[] events;
                 synchronized (spans) { events = spans.toArray(Span[]::new); }
                 System.out.println("[SwapClock] " + compare(batch, events));
+                RenderSamples.report(batch);
             });
         }
     }

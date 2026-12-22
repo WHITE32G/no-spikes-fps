@@ -22,6 +22,25 @@ public final class GLTest {
             GL.createCapabilities();
             glfwSwapInterval(0);
             System.out.println(glGetString(GL_RENDERER));
+            if (GpuPressure.ENABLED) {
+                // Rapid submissions exercise the bounded ring with no intentional wait.
+                for (int i=0; i<96; i++) {
+                    GpuFences.poll();
+                    for (int k=0; k<16; k++) {
+                        glClearColor(k/16f, 0, 0, 1);
+                        glClear(GL_COLOR_BUFFER_BIT);
+                    }
+                    GpuFences.insert();
+                    GpuPressure.holdCpu();
+                    GpuPressure.budget(1_200_000, 120);
+                    if ((i & 7) == 7) glFlush();
+                }
+                var stress = GpuPressure.snapshot();
+                System.out.println("Rapid submission " + stress);
+                assert stress.peakPending() <= 3 && stress.fences() > 0;
+                GpuFences.reset();
+                assert glGetError() == GL_NO_ERROR;
+            }
             for (int round=0; round<2; round++) {
                 boolean buffer = true;
                 long[] intervals = new long[360];
@@ -63,6 +82,12 @@ public final class GLTest {
                 PresentQueue.drain();
                 intervals[intervals.length-1] = dispatch.getLong(null) - last;
                 System.out.println(GpuTimes.summary());
+                var stats = GpuPressure.snapshot();
+                System.out.println(stats);
+                if (GpuPressure.ENABLED) assert stats.fences() > 0;
+                else assert stats.fences() == 0;
+                GpuFences.reset();
+                assert glGetError() == GL_NO_ERROR;
                 Arrays.sort(intervals);
                 assert intervals[0] >= 8_333_333;
                 for (long value : intervals) if (value > 8_833_333) late++;

@@ -21,6 +21,7 @@ final class GpuTimes {
             long ns = glGetQueryObjectui64(end[head], GL_QUERY_RESULT)
                     - glGetQueryObjectui64(start[head], GL_QUERY_RESULT);
             if (ns >= 0) {
+                GpuPressure.span(ns);
                 if (delayed[head]) { late++; sumLate += ns; }
                 else { normal++; sumNormal += ns; }
                 if (ns > 8_333_333L) over++;

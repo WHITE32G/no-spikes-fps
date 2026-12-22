@@ -39,6 +39,7 @@ public final class ChunkBudget {
     static long estimate(long original, int fps, long age) {
         long period = 1_000_000_000L / fps;
         long target = fps == lastLimit ? allowance : period / 10;
+        target = GpuPressure.budget(target, fps);
         // Additional terrain passes share the same frame, even with shaders.
         long available = Math.min(target - issued, period - age - RESERVE_NS);
         return Math.min(original, Math.max(FLOOR_NS, available));

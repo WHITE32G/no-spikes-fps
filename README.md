@@ -1,6 +1,16 @@
-# No Spikes FPS 0.2.0-beta.5
+# No Spikes FPS 0.2.0-beta.6
 
-Local test build for NeoForge 1.21.1 and Java 21. Replace the previous SwapClock JAR with No-Spikes-FPS-0.2.0-beta.5-NeoForge-1.21.1.jar. Use one copy, 120 FPS and the same shader and route for comparisons. The published Beta 4 remains available on GitHub.
+Local test build for NeoForge 1.21.1 and Java 21. Replace the previous SwapClock JAR with No-Spikes-FPS-0.2.0-beta.6-NeoForge-1.21.1.jar. Use one copy, 120 FPS and the same shader and route for comparisons. The published Beta 4 remains available on GitHub.
+
+## Beta 6 at 120 FPS
+
+At the start of rendering, the mod checks up to three earlier OpenGL fences with a zero timeout. Two or more unfinished submissions at that point keep the CPU from starting the next tick ahead of presentation. The existing frame deadline still applies. The mod never waits for a fence to finish. The driver still controls its own queue.
+
+A backlog or repeated GPU timeline spans of at least 8 ms lower the budget for new Sodium terrain jobs in stages. The controller relaxes as the backlog clears. Shader settings and urgent jobs stay unchanged. Terrain can take longer to appear. In the Stages log, peakPending is the largest observed fence count. cpuBackoffs counts decisions to bypass advance processing. budgetClamps counts reductions of the scheduling ceiling, including passes without jobs.
+
+JFR samples Java and native stacks periodically. Hotspots lists the most frequent sampled methods on late frames and compares external classes on late versus normal frames. Samples are local, approximate and may be sparse. Library names, mixed-in code and longer frames can skew these rankings. Treat them as leads for repeatable comparisons. The listener adds profiling overhead.
+
+For a comparison with Beta 5 behavior restart with -Dswapclock.disableGpuControl=true -Dswapclock.disableSamples=true. To isolate only terrain feedback use -Dswapclock.disableGpuBudget=true. To disable all JFR monitoring use -Dswapclock.disableProbe=true.
 
 ## Beta 5 scheduling and diagnostics
 
@@ -40,7 +50,7 @@ SwapClock waits immediately before GLFW swaps buffers. It reads the in-game FPS 
 
 ## Install
 
-1. Copy No-Spikes-FPS-0.2.0-beta.5-NeoForge-1.21.1.jar into the client mods folder.
+1. Copy No-Spikes-FPS-0.2.0-beta.6-NeoForge-1.21.1.jar into the client mods folder.
 2. Disable other frame limiter mods and external caps for the test.
 3. Set Max Framerate in Minecraft. At 120 FPS the target interval is 8.33 ms. Unlimited bypasses pacing after one frame.
 

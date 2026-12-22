@@ -13,7 +13,10 @@ public final class Stages {
     static void tasks(long ns) { tasks += ns; }
     static void tick(long ns) { tick += ns; }
     public static void beginRender() {
-        if (Pacer.currentLimit() == 120) GpuTimes.begin();
+        if (Pacer.currentLimit() == 120) {
+            GpuTimes.begin();
+            GpuFences.poll();
+        }
         renderStart = System.nanoTime();
     }
     public static void endRender() {
@@ -41,6 +44,7 @@ public final class Stages {
             }
             if (++count == 3600) {
                 batch.gpu = GpuTimes.summary();
+                batch.pressure = GpuPressure.snapshot();
                 CompletableFuture.runAsync(batch);
                 batch = new Batch();
                 count = 0;
@@ -78,9 +82,10 @@ public final class Stages {
         final Group late = new Group(), normal = new Group(), worst = new Group();
         long max;
         String gpu;
+        GpuPressure.Stats pressure;
         public void run() {
             System.out.println("[SwapClock] Stages meanUs normal" + normal + " late" + late
-                    + " worst" + worst + " maxBeforeWaitUs=" + max/1000 + " " + gpu);
+                    + " worst" + worst + " maxBeforeWaitUs=" + max/1000 + " " + gpu + " " + pressure);
         }
     }
 }
